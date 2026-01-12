@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Windows 檔案總管存檔練習</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{
+  font-family:"Microsoft JhengHei","Segoe UI",Tahoma,sans-serif;
+  background:#f0f2f5;
+  padding:16px;
+  min-height:100dvh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:12px;
+}
+
+/* ===== 上方「任務說明區」與下方「存檔視窗」分開 ===== */
+.container{width:min(760px,96vw)}
+.panel{padding:12px 16px;margin:12px 0;border-radius:10px;line-height:1.6}
+.task-card{background:#ffffff;border:1px solid #e2e8f0;position:relative}
+.task-card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:#106ebe;border-radius:10px 0 0 10px}
+/* 任務卡內容禁止反白選取（降低複製貼上） */
+#taskName, #taskName *{
+  user-select: none;
+  -webkit-user-select: none;
+  -ms-user-select: none;
+}
+.task-title{font-weight:800;color:#0f172a;margin-bottom:6px}
+.task-row{margin-top:4px}
+.task-row b{font-weight:800;color:#0f172a}
+.tip-card{background:#fff7db;border:1px solid #ffe8a3;color:#7c5c00;margin-top:10px;font-size:13px}
+
+/* ===== 下方「另存新檔視窗」 ===== */
+.save-dialog{
+  width:min(760px,96vw);
+  height:min(72vh,620px); /* 主視窗可同時容納任務區＋存檔窗 */
+  background:#fff;
+  border:2px solid #0078d4;
+  border-radius:12px;
+  box-shadow:0 10px 30px rgba(0,0,0,.12);
+  display:flex;
+  flex-direction:column;
+  overflow:hidden; /* 本體不捲動 */
+}
+
+/* 標題列 */
+.dialog-header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 16px;background:linear-gradient(#0078d4,#106ebe);color:#fff;font-weight:bold
+}
+.close-btn{background:#d13438;color:#fff;border:none;width:24px;height:24px;border-radius:4px;cursor:pointer;font-size:12px}
+
+/* 頂部資訊列：左進度／右計時＋控制鍵 */
+.topbar{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:8px 16px;background:#f7fafc;border-bottom:1px solid #e6eef5;font-size:14px;color:#334155
+}
+#taskProgress{font-weight:600}
+.right-tools{display:flex;align-items:center;gap:8px}
+#timer{font-variant-numeric:tabular-nums}
+.tool-btn{
+  padding:6px 10px;border:none;border-radius:8px;cursor:pointer;font-weight:700;background:#e2e8f0;color:#0f172a
+}
+.tool-btn:hover{filter:brightness(1.05)}
+.badge{
+  padding:2px 8px;border-radius:999px;background:#e5e7eb;color:#374151;font-size:12px
+}
+
+/* 工具列（上一頁／上層／路徑） */
+.toolbar{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 16px;background:#f8f9fa;border-top:1px solid #e6eef5;border-bottom:1px solid #e6eef5
+}
+.nav-button{
+  background:#e9ecef;border:1px solid #cfd6dd;border-radius:6px;
+  padding:6px 12px;font-size:12px;cursor:pointer;transition:.2s
+}
+.nav-button:hover{background:#dde3ea}
+.nav-button:disabled{background:#f1f5f9;color:#94a3b8;border-color:#e2e8f0;cursor:not-allowed}
+.path-bar{flex:1;background:#fff;border:1px solid #cfd6dd;border-radius:6px;padding:6px 10px;font-size:14px;color:#334155}
+
+/* 主區（唯一可捲動） */
+.main-area{display:flex;min-height:0;flex:1;overflow:hidden}
+.sidebar{width:200px;background:#f8fafc;border-right:1px solid #e6eef5;padding:12px 8px;overflow:auto}
+.file-area{flex:1;background:#fff;display:flex;flex-direction:column;min-width:0}
+.file-scroll{flex:1;overflow:auto;padding:12px 16px}
+
+/* 側邊項目 */
+.sidebar-item{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 10px;margin:3px 0;border-radius:8px;cursor:pointer;font-size:14px;transition:.15s
+}
+.sidebar-item:hover{background:#eef5ff}
+.sidebar-item.selected{background:#e1efff;border:1px solid #9ac8ff}
+.sidebar-icon{width:16px;height:16px;background-size:contain}
+.folder-icon{
+  background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23FFA500"><path d="M10 4H4c-1.11 0-2 .89-2 2v12c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V8c0-1.11-.89-2-2-2h-8l-2-2z"/></svg>');
+}
+.desktop-icon{
+  background-image:url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="%23666"><rect x="2" y="4" width="20" height="12" rx="2" fill="none" stroke="%23666" stroke-width="2"/><rect x="6" y="20" width="12" height="2" fill="%23666"/></svg>');
+}
+
+/* 麵包屑 */
+.breadcrumb{display:flex;align-items:center;gap:8px;margin:6px 0 10px;font-size:14px;color:#475569}
+.breadcrumb-item{cursor:pointer;color:#0078d4;text-decoration:none}
+.breadcrumb-item:hover{text-decoration:underline}
+.breadcrumb-separator{color:#94a3b8}
+
+/* 檔案列表（單擊選取、雙擊進入） */
+.folder-item{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 10px;margin:5px 0;border-radius:8px;cursor:default;font-size:14px;transition:.15s
+}
+.folder-item:hover{background:#f0f8ff}
+.folder-item.selected{background:#e1efff;border:1px solid #9ac8ff}
+
+/* 底部動作列（固定） */
+.bottom-section{
+  display:flex;align-items:center;gap:12px;
+  padding:10px 16px;background:#f8fafc;border-top:1px solid #e6eef5
+}
+.filename-section{display:flex;align-items:center;gap:8px;flex:1}
+.filename-input{flex:1;padding:8px 12px;border:1px solid #cfd6dd;border-radius:8px;font-size:14px}
+.action-buttons{display:flex;gap:10px}
+.btn{padding:8px 16px;border:1px solid #cfd6dd;border-radius:8px;cursor:pointer;font-size:14px;transition:.15s}
+.btn-primary{background:#0078d4;color:#fff;border-color:#0078d4}
+.btn-primary:hover{background:#106ebe}
+.btn-secondary{background:#6c757d;color:#fff;border-color:#6c757d}
+.btn-secondary:hover{background:#5a6268}
+
+/* 狀態訊息（顯示在存檔窗內） */
+.status-message{
+  position:absolute; left:50%; transform:translateX(-50%);
+  bottom:90px; max-width:min(680px,90vw);
+  margin:0; padding:14px 16px; border-radius:10px; text-align:center; font-weight:600; display:none;
+  box-shadow:0 8px 24px rgba(0,0,0,.1); animation:slideDown .25s ease-out;
+}
+@keyframes slideDown{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
+.success{background:#d1fadf;color:#166534;border:1px solid #86efac}
+.error{background:#fee2e2;color:#991b1b;border:1px solid #fecaca}
+.message-actions{margin-top:12px;display:flex;gap:10px;justify-content:center}
+.message-btn{padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-size:14px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.retry-btn{background:#fde68a;color:#1f2937}
+.retry-btn:hover{filter:brightness(1.05)}
+.next-btn{background:#22c55e;color:#fff}
+.next-btn:hover{filter:brightness(1.05)}
+.close-message-btn{background:#94a3b8;color:#fff}
+.close-message-btn:hover{filter:brightness(1.05)}
+
+/* 勾勾動畫 */
+.success-check{
+  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+  font-size:120px;color:#22c55e;z-index:9999;animation:success-bounce 1s ease-in-out;pointer-events:none;text-shadow:0 0 20px rgba(34,197,94,.4)
+}
+@keyframes success-bounce{0%,100%{transform:translate(-50%,-50%) scale(1)}50%{transform:translate(-50%,-50%) scale(1.15)}}
+
+/* 彩帶（單次）與持續彩帶 */
+.confetti-layer{position:fixed;inset:0;pointer-events:none;z-index:9998;overflow:hidden}
+.confetti-piece{
+  position:absolute;display:block;
+  animation:confetti-fall 2.4s linear forwards;
+  will-change:transform,opacity;
+}
+@keyframes confetti-fall{
+  0%{transform:translateY(-110vh) rotate(0deg);opacity:1}
+  100%{transform:translateY(110vh) rotate(520deg);opacity:0}
+}
+
+/* 開場面板（選題數 + 開始） */
+.start-overlay{
+  position:fixed;inset:0;background:rgba(15,23,42,.55);
+  display:flex;align-items:center;justify-content:center;z-index:10000
+}
+.start-card{
+  width:min(520px,92vw);background:#fff;border-radius:14px;border:1px solid #e2e8f0;
+  box-shadow:0 12px 36px rgba(0,0,0,.18);padding:18px
+}
+.start-title{font-size:18px;font-weight:800;color:#0f172a;margin-bottom:8px}
+.start-row{display:flex;align-items:center;gap:10px;margin:10px 0}
+.select{flex:0 0 120px;padding:8px 10px;border:1px solid #cfd6dd;border-radius:8px}
+.start-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:10px}
+.start-btn{padding:10px 16px;border:none;border-radius:8px;cursor:pointer;font-weight:800}
+.start-btn.primary{background:#0078d4;color:#fff}
+
+/* 完賽回饋視窗 */
+.finish-overlay{
+  position:fixed;inset:0;background:rgba(15,23,42,.55);
+  display:none;align-items:center;justify-content:center;z-index:10001
+}
+.finish-card{
+  width:min(520px,92vw);background:#fff;border-radius:14px;border:1px solid #e2e8f0;
+  box-shadow:0 12px 36px rgba(0,0,0,.18);padding:20px;text-align:center
+}
+.finish-title{font-size:20px;font-weight:900;margin-bottom:8px;color:#0f172a}
+.finish-desc{margin:6px 0 14px;color:#334155}
+.finish-actions{display:flex;justify-content:center;gap:10px}
+.finish-btn{padding:10px 16px;border:none;border-radius:10px;cursor:pointer;font-weight:900;background:#22c55e;color:#fff}
+.finish-btn:hover{filter:brightness(1.05)}
+</style>
+</head>
+<body>
+
+<!-- ===== 上半部：任務說明區 ===== -->
+<div class="container">
+  <div class="panel task-card">
+    <div class="task-title" id="taskTitle">📋 練習任務：</div>
+    <div class="task-row" id="taskPath">👉 存到：—</div>
+    <div class="task-row" id="taskName">👉 檔名：—</div>
+  </div>
+  <div class="panel tip-card">
+    💡 提示：一層一層打開資料夾（本機 → 磁碟 → 目標資料夾），再按「儲存」。輸入檔名要跟題目一樣喔！
+  </div>
+</div>
+
+<!-- ===== 下半部：另存新檔視窗 ===== -->
+<div class="save-dialog">
+  <div class="dialog-header">
+    <span>💾 另存新檔</span>
+    <button class="close-btn" title="關閉">×</button>
+  </div>
+
+  <!-- 進度 + 計時器 + 控制鍵 -->
+  <div class="topbar">
+    <div id="taskProgress">第 0 題 / 0 題 ｜ ☆☆☆☆☆☆☆☆☆☆</div>
+    <div class="right-tools">
+      <span id="timer">已挑戰時間：00:00</span>
+      <span id="pausedBadge" class="badge" style="display:none">計時已暫停</span>
+      <button id="pauseBtn" class="tool-btn" title="暫停計時">暫停計時</button>
+      <button id="resumeBtn" class="tool-btn" title="恢復計時" style="display:none">恢復計時</button>
+      <button id="restartBtn" class="tool-btn" title="重新挑戰（重置題數與時間）">重新挑戰</button>
+    </div>
+  </div>
+
+  <!-- 工具列 -->
+  <div class="toolbar">
+    <button class="nav-button" id="backBtn" disabled>◀ 上一頁</button>
+    <button class="nav-button" id="upBtn">⬆ 上層</button>
+    <div class="path-bar" id="pathBar">本機\C 磁碟</div>
+  </div>
+
+  <!-- 主區（唯一可捲動） -->
+  <div class="main-area">
+    <div class="sidebar">
+      <div class="sidebar-item" data-path="本機">
+        <div class="sidebar-icon desktop-icon"></div><span>本機</span>
+      </div>
+      <div class="sidebar-item" data-path="本機\C 磁碟">
+        <div class="sidebar-icon folder-icon"></div><span>C 磁碟</span>
+      </div>
+      <div class="sidebar-item" data-path="本機\D 磁碟">
+        <div class="sidebar-icon folder-icon"></div><span>D 磁碟</span>
+      </div>
+    </div>
+
+    <div class="file-area">
+      <div class="file-scroll">
+        <div class="breadcrumb" id="breadcrumb">
+          <a href="#" class="breadcrumb-item" data-path="本機">本機</a>
+          <span class="breadcrumb-separator">></span>
+          <span>C 磁碟</span>
+        </div>
+        <div id="folderContent"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部動作列（固定） -->
+  <div class="bottom-section">
+    <div class="filename-section">
+      <label for="filenameInput">檔案名稱：</label>
+      <input id="filenameInput" class="filename-input" value="" placeholder="請輸入檔名，例如：數學作業_第3週">
+    </div>
+    <div class="action-buttons">
+      <button class="btn btn-secondary" id="cancelBtn">✖ 取消</button>
+      <button class="btn btn-primary"  id="saveBtn">💾 儲存</button>
+    </div>
+  </div>
+
+  <div id="statusMessage" class="status-message"></div>
+</div>
+
+<!-- 開場面板（題數 1→10，預設 1） -->
+<div class="start-overlay" id="startOverlay" aria-hidden="false">
+  <div class="start-card">
+    <div class="start-title">開始挑戰</div>
+    <div>請選擇本次要挑戰的題數，按下「開始」後即會計時。</div>
+    <div class="start-row">
+      <label for="questionCount">挑戰題數：</label>
+      <select id="questionCount" class="select">
+        <option selected>1</option><option>2</option><option>3</option><option>4</option><option>5</option>
+        <option>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
+      </select>
+    </div>
+    <div class="start-actions">
+      <button class="start-btn primary" id="startBtn">開始挑戰</button>
+    </div>
+  </div>
+</div>
+
+<!-- 完賽回饋視窗（含再挑戰一次） -->
+<div class="finish-overlay" id="finishOverlay">
+  <div class="finish-card">
+    <div class="finish-title">挑戰成功！</div>
+    <div class="finish-desc" id="finishDesc">這次共花了 00:00，你好棒！</div>
+    <div class="finish-actions">
+      <button class="finish-btn" id="finishRestartBtn">再挑戰一次</button>
+    </div>
+  </div>
+</div>
+
+<script>
+class FileExplorer {
+  constructor() {
+    this.currentPath = "本機\\C 磁碟";
+    this.history = [];
+    this.selectedItemPath = null; // 檔案清單的「被選取」資料夾
+
+    /* 任務池（保留） */
+    this.taskPool = [
+      { targetPath: "本機\\D 磁碟\\我的班級", targetFilename: "數學作業_第3週", description: "" },
+      { targetPath: "本機\\D 磁碟\\其他資料", targetFilename: "英語練習-Unit5", description: "" },
+      { targetPath: "本機\\C 磁碟\\使用者", targetFilename: "我的報告_2024", description: "" },
+      { targetPath: "本機\\D 磁碟\\學習資料", targetFilename: "科學實驗-化學反應", description: "" },
+      { targetPath: "本機\\C 磁碟\\文件", targetFilename: "期末考複習_國文", description: "" },
+      { targetPath: "本機\\D 磁碟\\專案資料", targetFilename: "小組報告-環保議題", description: "" },
+      { targetPath: "本機\\C 磁碟\\桌面", targetFilename: "暑假計畫表_2024", description: "" },
+      { targetPath: "本機\\D 磁碟\\作業區", targetFilename: "歷史作業-古代文明", description: "" },
+      { targetPath: "本機\\C 磁碟\\重要文件", targetFilename: "個人履歷_學生版", description: "" },
+      { targetPath: "本機\\D 磁碟\\課外活動", targetFilename: "社團活動企劃-音樂會", description: "" }
+    ];
+
+    /* 檔案樹（保留） */
+    this.fileStructure = {
+      "本機": [
+        { name: "C 磁碟", type: "folder", path: "本機\\C 磁碟" },
+        { name: "D 磁碟", type: "folder", path: "本機\\D 磁碟" }
+      ],
+      "本機\\C 磁碟": [
+        { name: "Windows", type: "folder", path: "本機\\C 磁碟\\Windows" },
+        { name: "Program Files", type: "folder", path: "本機\\C 磁碟\\Program Files" },
+        { name: "使用者", type: "folder", path: "本機\\C 磁碟\\使用者" },
+        { name: "文件", type: "folder", path: "本機\\C 磁碟\\文件" },
+        { name: "桌面", type: "folder", path: "本機\\C 磁碟\\桌面" },
+        { name: "重要文件", type: "folder", path: "本機\\C 磁碟\\重要文件" }
+      ],
+      "本機\\D 磁碟": [
+        { name: "我的班級", type: "folder", path: "本機\\D 磁碟\\我的班級" },
+        { name: "其他資料", type: "folder", path: "本機\\D 磁碟\\其他資料" },
+        { name: "學習資料", type: "folder", path: "本機\\D 磁碟\\學習資料" },
+        { name: "專案資料", type: "folder", path: "本機\\D 磁碟\\專案資料" },
+        { name: "作業區", type: "folder", path: "本機\\D 磁碟\\作業區" },
+        { name: "課外活動", type: "folder", path: "本機\\D 磁碟\\課外活動" }
+      ],
+      "本機\\D 磁碟\\我的班級": [],
+      "本機\\D 磁碟\\其他資料": [],
+      "本機\\D 磁碟\\學習資料": [],
+      "本機\\D 磁碟\\專案資料": [],
+      "本機\\D 磁碟\\作業區": [],
+      "本機\\D 磁碟\\課外活動": [],
+      "本機\\C 磁碟\\Windows": [],
+      "本機\\C 磁碟\\Program Files": [],
+      "本機\\C 磁碟\\使用者": [],
+      "本機\\C 磁碟\\文件": [],
+      "本機\\C 磁碟\\桌面": [],
+      "本機\\C 磁碟\\重要文件": []
+    };
+
+    /* 狀態 */
+    this.currentTaskIndex = 0;
+    this.totalQuestions = 0;
+    this.tasks = [];
+    this.timerInterval = null;
+    this.elapsedSec = 0;
+    this.paused = false;
+
+    /* 持續彩帶控制 */
+    this.confettiInterval = null;
+
+    /* 語句 */
+    this.successPhrases = [
+      "太棒了！你是檔案小高手 ⭐",
+      "完成任務！速度像閃電 ⚡",
+      "完美存檔！給你一枚金星 🌟"
+    ];
+    this.almostPhrases = [
+      "差一點就對了，加油！💪",
+      "快成功了，再檢查一下路徑或檔名 👀",
+      "就快完成了，別放棄！🚀"
+    ];
+
+    this.bindGlobalEvents();
+    this.updateDisplay();
+    this.updateTaskHeader();
+  }
+
+  /* 工具 */
+  shuffleArray(arr){ const s=[...arr]; for(let i=s.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[s[i],s[j]]=[s[j],s[i]]} return s; }
+  prettyPath(p){ return p.split("\\").filter(Boolean).map(x=>`📂 ${x}`).join(" → "); }
+
+  /* 進度顯示（可指定已完成數） */
+  updateProgressDisplay(completed){
+    const progress = document.getElementById('taskProgress');
+    const done = Math.max(0, Math.min(completed, this.totalQuestions));
+    const stars = "⭐".repeat(done) + "☆".repeat(Math.max(0, this.totalQuestions - done));
+    const curText = (this.totalQuestions===0) ? 0 : Math.min(this.currentTaskIndex+1, this.totalQuestions);
+    progress.textContent = `第 ${curText} 題 / ${this.totalQuestions} 題 ｜ ${stars}`;
+  }
+
+  /* 挑戰流程 */
+  startChallenge(n){
+    this.totalQuestions = n;
+    this.tasks = this.shuffleArray([...this.taskPool]).slice(0, n);
+    this.currentTaskIndex = 0;
+    this.paused = false;
+
+    this.resetInterface();
+    this.updateTaskHeader();
+    this.updateDisplay();
+
+    this.elapsedSec = 0;
+    this.updateTimerText();
+    if(this.timerInterval) clearInterval(this.timerInterval);
+    this.timerInterval = setInterval(()=>{ this.elapsedSec++; this.updateTimerText(); }, 1000);
+    this.updatePauseUI();
+  }
+  endChallenge(){
+    if(this.timerInterval){ clearInterval(this.timerInterval); this.timerInterval=null; }
+    this.paused = false;
+    this.updatePauseUI();
+  }
+  restartChallenge(){
+    this.stopContinuousConfetti();
+    this.endChallenge();
+    this.currentTaskIndex = 0;
+    this.totalQuestions = 0;
+    this.tasks = [];
+    this.resetInterface();
+    this.updateTaskHeader();
+    this.hideMessage();
+
+    document.getElementById('finishOverlay').style.display = 'none';
+    const overlay=document.getElementById('startOverlay');
+    overlay.style.display='flex';
+    overlay.setAttribute('aria-hidden','false');
+  }
+
+  pauseTimer(){
+    if(this.timerInterval){ clearInterval(this.timerInterval); this.timerInterval=null; }
+    this.paused = true;
+    this.updatePauseUI();
+  }
+  resumeTimer(){
+    if(!this.timerInterval){
+      this.timerInterval = setInterval(()=>{ this.elapsedSec++; this.updateTimerText(); }, 1000);
+    }
+    this.paused = false;
+    this.updatePauseUI();
+  }
+  updatePauseUI(){
+    document.getElementById('pauseBtn').style.display = this.paused ? 'none' : 'inline-block';
+    document.getElementById('resumeBtn').style.display = this.paused ? 'inline-block' : 'none';
+    document.getElementById('pausedBadge').style.display = this.paused ? 'inline-block' : 'none';
+  }
+
+  updateTimerText(){
+    const m=String(Math.floor(this.elapsedSec/60)).padStart(2,"0");
+    const s=String(this.elapsedSec%60).padStart(2,"0");
+    document.getElementById('timer').textContent=`已挑戰時間：${m}:${s}`;
+  }
+
+  get currentTask(){ return this.tasks[this.currentTaskIndex]; }
+  get targetPath(){ return this.currentTask?.targetPath ?? ""; }
+  get targetFilename(){ return this.currentTask?.targetFilename ?? ""; }
+
+  updateTaskHeader(){
+    const title=document.getElementById('taskTitle');
+    const tp=document.getElementById('taskPath');
+    const tn=document.getElementById('taskName');
+
+    if(this.totalQuestions===0){
+      this.updateProgressDisplay(0);
+      title.textContent=`📋 練習任務：尚未開始`;
+      tp.innerHTML=`👉 存到：—`;
+      tn.innerHTML=`👉 檔名：—`;
+      return;
+    }
+    this.updateProgressDisplay(this.currentTaskIndex);
+    title.textContent=`📋 練習任務 ${this.currentTaskIndex+1}/${this.totalQuestions}：`;
+    tp.innerHTML=`👉 存到：${this.prettyPath(this.targetPath)}`;
+    tn.innerHTML=`👉 檔名：<b>${this.targetFilename}</b>`;
+  }
+
+  /* 綁定 */
+  bindGlobalEvents(){
+    // 開始面板
+    const overlay=document.getElementById('startOverlay');
+    document.getElementById('startBtn').addEventListener('click',()=>{
+      const n=parseInt(document.getElementById('questionCount').value,10);
+      overlay.style.display='none';
+      overlay.setAttribute('aria-hidden','true');
+      this.startChallenge(n);
+    });
+
+    // 控制鍵
+    document.getElementById('pauseBtn').addEventListener('click', ()=>this.pauseTimer());
+    document.getElementById('resumeBtn').addEventListener('click', ()=>this.resumeTimer());
+    document.getElementById('restartBtn').addEventListener('click', ()=>this.restartChallenge());
+    document.getElementById('finishRestartBtn').addEventListener('click', ()=>this.restartChallenge());
+
+    // 導覽
+    document.getElementById('backBtn').addEventListener('click',()=>{
+      if(this.history.length>0) this.navigateTo(this.history.pop(), false);
+    });
+    document.getElementById('upBtn').addEventListener('click',()=>{
+      const parent=this.getParentPath(this.currentPath);
+      if(parent) this.navigateTo(parent);
+    });
+    document.querySelectorAll('.sidebar-item').forEach(item=>{
+      item.addEventListener('click',e=>{ const path=e.currentTarget.dataset.path; this.navigateTo(path); });
+    });
+
+    // 儲存/取消
+    document.getElementById('saveBtn').addEventListener('click',()=>this.saveFile());
+    document.getElementById('cancelBtn').addEventListener('click',()=>{
+      this.hideMessage();
+      this.showMessage('已取消存檔操作，請重新嘗試！','error');
+    });
+        // 檔名輸入：禁止貼上（要求一定要手打）
+    const nameInput = document.getElementById('filenameInput');
+
+    // 1) 禁止 Ctrl+V / Cmd+V
+    nameInput.addEventListener('keydown', (e)=>{
+      const isPaste = (e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'v');
+      if(isPaste){
+        e.preventDefault();
+        this.showMessage('⚠️ 這一關要自己打字練輸入法，不能貼上喔！','error');
+      }
+    });
+
+    // 2) 禁止右鍵貼上 / 觸控貼上（paste 事件）
+    nameInput.addEventListener('paste', (e)=>{
+      e.preventDefault();
+      this.showMessage('⚠️ 這一關要自己打字練輸入法，不能貼上喔！','error');
+    });
+  }
+
+  /* 畫面 */
+  navigateTo(path,addToHistory=true){
+    if(addToHistory) this.history.push(this.currentPath);
+    this.currentPath=path;
+    this.selectedItemPath = null; // 切換資料夾時清掉選取
+    this.updateDisplay();
+  }
+  updateDisplay(){
+    document.getElementById('pathBar').textContent=this.currentPath;
+    this.updateBreadcrumb();
+    this.updateFolderContent();
+    document.getElementById('backBtn').disabled=this.history.length===0;
+    document.getElementById('upBtn').disabled=this.getParentPath(this.currentPath)===null;
+    this.updateSidebarSelection();
+  }
+  updateBreadcrumb(){
+    const bc=document.getElementById('breadcrumb');
+    const parts=this.currentPath.split('\\').filter(Boolean);
+    bc.innerHTML='';
+    for(let i=0;i<parts.length;i++){
+      if(i>0){ const sep=document.createElement('span'); sep.className='breadcrumb-separator'; sep.textContent='>'; bc.appendChild(sep); }
+      if(i===parts.length-1){
+        const cur=document.createElement('span'); cur.textContent=parts[i]; bc.appendChild(cur);
+      }else{
+        const link=document.createElement('a'); link.href='#'; link.className='breadcrumb-item'; link.textContent=parts[i];
+        const partial=parts.slice(0,i+1).join('\\'); link.dataset.path=partial;
+        link.addEventListener('click',e=>{ e.preventDefault(); this.navigateTo(e.target.dataset.path); });
+        bc.appendChild(link);
+      }
+    }
+  }
+  updateFolderContent(){
+    const content=document.getElementById('folderContent');
+    const items=this.fileStructure[this.currentPath]||[];
+    content.innerHTML='';
+    items.forEach(item=>{
+      const div=document.createElement('div');
+      div.className='folder-item';
+      div.innerHTML=`<div class="sidebar-icon folder-icon"></div><span>${item.name}</span>`;
+      // 單擊：只選取
+      div.addEventListener('click',()=>{
+        this.selectedItemPath = item.path;
+        // 標示選取
+        [...content.children].forEach(el=>el.classList.remove('selected'));
+        div.classList.add('selected');
+      });
+      // 雙擊：進入資料夾
+      div.addEventListener('dblclick',()=>this.navigateTo(item.path));
+      content.appendChild(div);
+    });
+    if(items.length===0){
+      content.innerHTML='<div style="color:#64748b;font-style:italic;padding:16px;">此資料夾是空的</div>';
+    }
+  }
+  updateSidebarSelection(){
+    document.querySelectorAll('.sidebar-item').forEach(el=>{
+      el.classList.toggle('selected', el.dataset.path===this.currentPath);
+    });
+  }
+  getParentPath(path){
+    const parts=path.split('\\');
+    if(parts.length<=1) return null;
+    return parts.slice(0,-1).join('\\');
+  }
+
+  /* 驗證/存檔（保留） */
+  validateFilename(filename){
+    const nameWithoutExt=filename.replace(/\.[^/.]+$/,"");
+    const validPattern=/^[\u4e00-\u9fa5a-zA-Z0-9_-]+$/;
+    if(!nameWithoutExt.trim()) return {valid:false,message:"請輸入檔名唷！（例：數學作業_第3週）"};
+    if(!validPattern.test(nameWithoutExt)) return {valid:false,message:"檔名只能包含中文、英文、數字、底線(_)或減號(-)！"};
+    if(this.totalQuestions>0 && nameWithoutExt!==this.targetFilename) return {valid:false,message:`檔案名稱應為「${this.targetFilename}」，請修正檔名！`};
+    return {valid:true,message:""};
+  }
+
+  /* 彩帶 / 特效 */
+  showSuccessAnimation(){
+    const check=document.createElement('div');
+    check.className='success-check';
+    check.innerHTML='✓';
+    document.body.appendChild(check);
+    setTimeout(()=>{ check.remove(); }, 1200);
+    this.burstConfetti(260);
+  }
+  burstConfetti(count=240){
+    const layer=document.createElement('div');
+    layer.className='confetti-layer';
+    document.body.appendChild(layer);
+    const colors=['#e11d48','#f59e0b','#10b981','#3b82f6','#8b5cf6','#ef4444','#22c55e','#06b6d4'];
+    for(let i=0;i<count;i++){
+      const c=document.createElement('span');
+      c.className='confetti-piece';
+      const size = 12 + Math.floor(Math.random()*14); // 12~25px
+      c.style.width = size+'px';
+      c.style.height = size+'px';
+      c.style.left = Math.random()*100 + 'vw';
+      c.style.top  = (-10 - Math.random()*40) + 'vh';
+      c.style.backgroundColor = colors[Math.floor(Math.random()*colors.length)];
+      c.style.opacity = 0.95;
+      c.style.borderRadius = Math.random()<0.35 ? '50%' : '4px';
+      c.style.animationDelay = (Math.random()*0.8) + 's';
+      c.style.transform = `rotate(${Math.random()*360}deg)`;
+      layer.appendChild(c);
+    }
+    setTimeout(()=>{ layer.remove(); }, 2600);
+  }
+  startContinuousConfetti(){
+    if(this.confettiInterval) return;
+    this.confettiInterval = setInterval(()=>{ this.burstConfetti(160); }, 1200);
+  }
+  stopContinuousConfetti(){
+    if(this.confettiInterval){ clearInterval(this.confettiInterval); this.confettiInterval=null; }
+  }
+
+  /* 訊息 / 完賽視窗 */
+  showMessage(message,type,showNext=false){
+    const box=document.getElementById('statusMessage');
+    let actions='';
+    if(type==='success' && showNext){
+      actions = `
+        <div class="message-actions">
+          <button class="message-btn next-btn" onclick="explorer.nextTask()">下一題 ➡️</button>
+          <button class="message-btn close-message-btn" onclick="explorer.hideMessage()">關閉</button>
+        </div>`;
+    }else if(type==='error'){
+      actions = `
+        <div class="message-actions">
+          <button class="message-btn retry-btn" onclick="explorer.retryTask()">再試一次 🔄</button>
+          <button class="message-btn close-message-btn" onclick="explorer.hideMessage()">關閉</button>
+        </div>`;
+    }else{
+      actions = `<div class="message-actions"><button class="message-btn close-message-btn" onclick="explorer.hideMessage()">關閉</button></div>`;
+    }
+    box.innerHTML = message + actions;
+    box.className = `status-message ${type}`;
+    box.style.display='block';
+  }
+  hideMessage(){
+    const box=document.getElementById('statusMessage');
+    box.style.display='none';
+    box.innerHTML='';
+    box.className='status-message';
+  }
+
+  showFinishOverlay(){
+    const m=String(Math.floor(this.elapsedSec/60)).padStart(2,"0");
+    const s=String(this.elapsedSec%60).padStart(2,"0");
+    document.getElementById('finishDesc').textContent = `這次共花了 ${m}:${s}，你好棒！`;
+    document.getElementById('finishOverlay').style.display = 'flex';
+  }
+
+  /* 存檔判定（邏輯保留，含星星補滿與完賽流程） */
+  saveFile(){
+    const filename=document.getElementById('filenameInput').value.trim();
+    const filenameValidation=this.validateFilename(filename);
+    const isCorrectPath=(this.totalQuestions===0)?false:(this.currentPath===this.targetPath);
+
+    if(this.totalQuestions===0){
+      this.showMessage('請先開始挑戰並選擇題數，再進行練習喔！','error');
+      return;
+    }
+
+    if(isCorrectPath && filenameValidation.valid){
+      const isLast=this.currentTaskIndex===this.tasks.length-1;
+
+      // 勾勾 + 單次彩帶
+      this.showSuccessAnimation();
+
+      // 立即更新星星
+      if(isLast) this.updateProgressDisplay(this.totalQuestions);
+      else this.updateProgressDisplay(this.currentTaskIndex + 1);
+
+      if(isLast){
+        this.endChallenge();
+        setTimeout(()=>{
+          this.hideMessage();
+          this.startContinuousConfetti();
+          this.showFinishOverlay();
+        }, 700);
+      }else{
+        const phrase=this.successPhrases[Math.floor(Math.random()*this.successPhrases.length)];
+        const msg = `🎉 第 ${this.currentTaskIndex + 1} 題完成！<br>
+           ✅ 正確路徑：${this.currentPath}<br>
+           ✅ 正確檔名：${filename}<br><br>${phrase}`;
+        setTimeout(()=>{ this.showMessage(msg,'success', true); }, 700);
+      }
+
+    }else{
+      let parts=[];
+      if(!isCorrectPath){
+        parts.push(`❌ 路徑需要調整：<br>目前位置：${this.currentPath}<br>正確位置：${this.targetPath}`);
+      }else{
+        parts.push(`✅ 路徑正確：${this.currentPath}`);
+      }
+      if(!filenameValidation.valid){ parts.push(`❌ 檔名需要調整：${filenameValidation.message}`); }
+      else{ parts.push(`✅ 檔名正確：${filename}`); }
+
+      const phrase=this.almostPhrases[Math.floor(Math.random()*this.almostPhrases.length)];
+      parts.push(`<br>💡 小提醒：一層一層打開資料夾，照著任務卡的路徑走。<br>${phrase}`);
+      this.showMessage(parts.join('<br>'),'error');
+    }
+  }
+
+  nextTask(){
+    if(this.currentTaskIndex < this.tasks.length - 1){
+      this.currentTaskIndex++;
+      this.resetInterface();
+      this.updateTaskHeader();
+      this.hideMessage();
+    }
+  }
+
+  resetInterface(){
+    this.currentPath="本機\\C 磁碟";
+    this.history=[];
+    this.selectedItemPath=null;
+    document.getElementById('filenameInput').value="";
+    this.updateDisplay();
+  }
+
+  retryTask(){ this.hideMessage(); }
+}
+
+/* 初始化 */
+const explorer = new FileExplorer();
+</script>
+</body>
+</html>
